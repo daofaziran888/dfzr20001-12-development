@@ -47,6 +47,27 @@ class FixingService(BaseModuleService):
                 entry["产出重量"] = round(upstream_weight * (1.0 - loss_rate), 3)
         return True, None
 
+    def run_action(self, entry_id: int, action: str) -> tuple[dict[str, Any] | None, str]:
+        """锅班接手产生的草稿不允许从工作台直接记录杀青。
+
+        这类草稿对应一笔尚未写入实际投料记录的已受理请求，必须由当前持签人
+        凭受理号恢复办结（WokHandoverService.complete/resume），避免绕开
+        「凭签送料、一次性投料」规则把未代办或违规转交的实物记成已投。
+        """
+        entry = store.find(self.MODULE, entry_id)
+        if (
+            entry is not None
+            and entry.get("来源") == "锅班接手"
+            and entry.get("status") != "已确认"
+            and action == "记录杀青"
+        ):
+            intake_no = entry.get("受理号", "")
+            return None, (
+                f"该草稿来自锅班接手受理（受理号 {intake_no}），不能直接记录杀青；"
+                "须由当前持签人凭受理号恢复受理请求后办结"
+            )
+        return super().run_action(entry_id, action)
+
     def calc_weight_after_fixing(self, input_weight: float, loss_rate: float) -> float:
         """根据投入重量和失重率计算杀青后重量。"""
         return round(input_weight * (1.0 - loss_rate / 100.0), 3)

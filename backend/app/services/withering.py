@@ -55,6 +55,11 @@ class WitheringService(BaseModuleService):
         """根据投入重量和失水率计算萎凋后重量。"""
         return round(input_weight * (1.0 - loss_rate / 100.0), 3)
 
+    def get_feed_list(self) -> list[dict[str, Any]]:
+        """萎凋送料清单：每袋萎凋茶只投料、只扣减一次，含验收身份与接手号。"""
+        from app.services.wok_handover import wok_handover_service
+        return wok_handover_service.get_feed_list()
+
     def get_downstream_steps(self, entry_id: int) -> list[dict[str, Any]]:
         """获取当前萎凋记录后的下游工序（杀青、揉捻、发酵、干燥等）。"""
         batch_no = None

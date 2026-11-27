@@ -13,9 +13,22 @@ from app.seed import SEED_ROWS
 
 class Store:
     def __init__(self) -> None:
+        # 锅班接手/实物转手相关内部表（不属于 18 个通用业务模块，不进运营概览）
+        internal_tables = [
+            "wok_station",            # 锅位
+            "wok_qualification",      # 锅位资格（归属实际锅位与班次，不得跨锅位共享）
+            "wok_handover_ticket",    # 锅班接手签
+            "wok_material_intake",    # 实物接手记录（受理号、验收身份、办结状态）
+            "wok_transfer_ledger",    # 转手登记（双方签认的实物移交）
+            "wok_feed_ledger",        # 萎凋送料台账（每袋茶只投料、扣减一次）
+        ]
         self._tables: dict[str, list[dict[str, Any]]] = {
             name: [dict(row) for row in rows] for name, rows in SEED_ROWS.items()
         }
+        for name in internal_tables:
+            self._tables.setdefault(name, [])
+        # 仅这些表计入运营概览的业务模块
+        self.business_modules = [name for name in self._tables if name not in internal_tables]
         # 批次号 -> 跨模块记录引用列表，每项 {"module": str, "entry_id": int}
         self._lineage: dict[str, list[dict[str, Any]]] = {}
         # 事件日志：每项 {"ts": float, "module": str, "entry_id": int, "action": str, "detail": dict}
@@ -41,11 +54,15 @@ class Store:
                 return row
         return None
 
+    def next_id(self, module: str) -> int:
+        """生成指定表的下一个自增 id。"""
+        return max((int(row.get("id", 0)) for row in self.rows(module)), default=0) + 1
+
     # ── 概览 ──
 
     def overview(self) -> dict[str, object]:
         modules: list[dict[str, object]] = []
-        for name in self.module_names():
+        for name in self.business_modules:
             rows = self.rows(name)
             modules.append({
                 "name": name,

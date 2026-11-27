@@ -16,7 +16,9 @@
 │   └── vite.config.ts        dev server 配置（open: false）
 ├── backend/                  FastAPI（Python） 后端
 │   ├── app/routers/resource.py  通用查询/导出/登记/动作接口
+│   ├── app/routers/wok_routes.py  锅班接手：接手签/受理/转手/恢复办结/送料清单
 │   ├── app/services/<key>.py    每个模块独立领域逻辑
+│   ├── app/services/wok_handover.py  按锅位/班次的交料验收代理与一次性投料
 │   ├── app/services/base.py     共享服务骨架
 │   └── app/store.py          内存数据仓库与示例数据
 ├── .gitignore
@@ -76,6 +78,30 @@ npm run dev
   `frontend/src/domain/<模块>.ts`，用于承载真实业务差异并维持36题位容量。
 - 列表接口统一返回 `{ items, total, page, size }`，动作接口统一返回 `{ ok, message }`。
 - 状态流转只允许在 `app/services` 里改，路由层不做业务判断。
+
+## 锅班接手（杀青交料验收）
+
+杀青环节在「负责人」之外，新增按**锅位 + 班次**归属的交料验收代理权限，
+前端入口为侧边栏「锅班接手」（路由 `/wok-handover`），后端前缀 `/api/wok`。
+
+业务规则：
+
+1. **锅班接手签**：萎凋只给凭签、可实际记录杀青的工位送料；持签人必须具备
+   签上实际锅位与班次的资格，资格不得共享给另一个锅位（跨锅位签发/转交一律拒绝）。
+2. **实物受理**：持签人接过实物后工作台返回受理号，并在杀青表生成草稿；
+   此时实际投料记录尚未写入、萎凋不扣减。受理请求按 `request_id` 幂等。
+3. **签清移交**：只有现场双方签认才允许办理实物转手，转手登记独立保留
+   移交人/接交人；交班后原持签人不能再办结，原验收身份与接手号始终保留。
+4. **恢复办结**：从原草稿直接「记录杀青」会被拦截，必须由当前持签人凭受理号
+   恢复那笔尚未写入的已受理请求；未代办或违规转交不能成为已投。
+5. **一次性投料**：真实交料最多成功一次，萎凋送料清单每袋茶只投料、只扣减一次，
+   并记录当时验收身份、接手号与最后记杀青的经手人。
+
+主要接口：`POST /api/wok/tickets`（签发接手签）、`POST /api/wok/intakes`（实物受理）、
+`POST /api/wok/intakes/{id}/transfer`（签清转手）、
+`POST /api/wok/requests/{受理号}/resume`（恢复办结）、
+`GET /api/wok/requests/{受理号}`（回查：继续办结/已有接续人/已办结）、
+`GET /api/wok/feed-list`（萎凋送料清单）。
 
 领域：应用开发
 子方向：web前端/全栈开发
